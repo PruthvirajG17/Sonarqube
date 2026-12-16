@@ -1,49 +1,44 @@
 pipeline {
     agent any
 
-    environment {
-        DOCKER_IMAGE = 'pruthvirajg17/jenkins-java-app'
-        DOCKER_CREDENTIALS = 'dockerhub-credentials'
+    tools {
+        jdk 'JDK17'
+        maven 'Maven3'
     }
 
     stages {
-
-        stage('Checkout') {
+        stage('Git Checkout') {
             steps {
-                git branch: 'main',
-                    url: 'https://github.com/PruthvirajG17/Sonarqube.git'
+                checkout scm
             }
         }
 
-        stage('Build Application') {
+        stage('Build') {
             steps {
-                bat 'mvn clean package'
+                echo 'Building Java project'
+                bat 'mvn clean compile'
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Test') {
             steps {
-                script {
-                    docker.build("${DOCKER_IMAGE}:${BUILD_NUMBER}")
-                }
+                echo 'Executing test cases'
+                bat 'mvn test'
             }
         }
 
-        stage('Push Docker Image') {
+        stage('Package') {
             steps {
-                script {
-                    docker.withRegistry(
-                        'https://index.docker.io/v1/',
-                        DOCKER_CREDENTIALS
-                    ) {
-                        docker.image(
-                            "${DOCKER_IMAGE}:${BUILD_NUMBER}"
-                        ).push()
+                echo 'Creating application package'
+                bat 'mvn package'
+            }
+        }
 
-                        docker.image(
-                            "${DOCKER_IMAGE}:${BUILD_NUMBER}"
-                        ).push('latest')
-                    }
+        stage('SonarQube Analysis') {
+            steps {
+                echo 'Analyzing source code'
+                withSonarQubeEnv('SonarQube') {
+                    bat 'mvn sonar:sonar -Dsonar.projectKey=Jenkins-Calculator'
                 }
             }
         }
@@ -51,11 +46,10 @@ pipeline {
 
     post {
         success {
-            echo 'Docker image successfully pushed to Docker Hub!'
+            echo 'Pipeline executed successfully'
         }
-
         failure {
-            echo 'Pipeline execution failed!'
+            echo 'Pipeline execution failed'
         }
     }
 }
